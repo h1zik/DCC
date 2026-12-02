@@ -437,9 +437,9 @@ export function TaskDetailSheet({
       case ContentPlanJenis.CAROUSEL:
         return {
           multiple: true,
-          accept: "image/*",
+          accept: "image/*,video/*",
           helper:
-            "Carousel: unggah beberapa gambar (disarankan urut slide = urutan unggah). Format gambar umum didukung; batas ukuran mengikuti pengaturan server.",
+            "Carousel: unggah beberapa gambar atau video (disarankan urut slide = urutan unggah). Batas ukuran mengikuti pengaturan server.",
         };
       case ContentPlanJenis.REELS:
         return {

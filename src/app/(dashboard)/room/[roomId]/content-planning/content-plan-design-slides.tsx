@@ -73,14 +73,13 @@ export function queuedSlide(file: File): SlideItem {
   return { kind: "queued", id: `q:${newId()}`, file };
 }
 
-const CAROUSEL_ACCEPT = "image/*,.pdf,.doc,.docx,application/pdf";
-const SINGLE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,application/pdf";
+/** Carousel boleh campuran gambar & video per slide, sama seperti format lain. */
+const DESIGN_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,application/pdf";
 const DOC_EXT = /\.(pdf|doc|docx)$/i;
 
-function designFileAllowed(file: File, allowVideo: boolean): boolean {
+function designFileAllowed(file: File): boolean {
   const t = file.type.toLowerCase();
-  if (t.startsWith("image/")) return true;
-  if (allowVideo && t.startsWith("video/")) return true;
+  if (t.startsWith("image/") || t.startsWith("video/")) return true;
   if (t === "application/pdf" || t === "application/msword") return true;
   if (t.startsWith("application/vnd.openxmlformats-officedocument.wordprocessingml")) return true;
   return DOC_EXT.test(file.name);
@@ -207,8 +206,43 @@ export function FileDropZone({
 
 type SlideMedia =
   | { kind: "image"; src: string; nextImage: boolean }
-  | { kind: "video"; name: string }
+  | { kind: "video"; name: string; src: string | null }
   | { kind: "file"; name: string };
+
+function SlideFileGlyph({ video, name }: { video: boolean; name: string }) {
+  const Icon = video ? Film : FileText;
+  return (
+    <div className="text-muted-foreground flex h-full w-full flex-col items-center justify-center gap-1.5 p-2 text-center">
+      <Icon className="size-7 opacity-70" aria-hidden />
+      <span className="line-clamp-2 w-full text-[10px] leading-tight break-all">{name}</span>
+    </div>
+  );
+}
+
+/**
+ * Frame pertama video sebagai thumbnail. Bila browser tidak bisa men-decode
+ * (mis. `.mov` HEVC), jatuh kembali ke ikon + nama file.
+ */
+function VideoThumb({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <SlideFileGlyph video name={name} />;
+  return (
+    <>
+      <video
+        src={src}
+        muted
+        playsInline
+        preload="metadata"
+        onError={() => setFailed(true)}
+        aria-label={name}
+        className="pointer-events-none h-full w-full object-cover"
+      />
+      <span className="pointer-events-none absolute top-1/2 left-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white">
+        <Film className="size-3.5" aria-hidden />
+      </span>
+    </>
+  );
+}
 
 function SlideMediaView({ media }: { media: SlideMedia }) {
   if (media.kind === "image") {
@@ -237,13 +271,10 @@ function SlideMediaView({ media }: { media: SlideMedia }) {
       />
     );
   }
-  const Icon = media.kind === "video" ? Film : FileText;
-  return (
-    <div className="text-muted-foreground flex h-full w-full flex-col items-center justify-center gap-1.5 p-2 text-center">
-      <Icon className="size-7 opacity-70" aria-hidden />
-      <span className="line-clamp-2 w-full text-[10px] leading-tight break-all">{media.name}</span>
-    </div>
-  );
+  if (media.kind === "video" && media.src) {
+    return <VideoThumb src={media.src} name={media.name} />;
+  }
+  return <SlideFileGlyph video={media.kind === "video"} name={media.name} />;
 }
 
 const TILE_CONTROL =
@@ -412,7 +443,8 @@ export function ContentPlanDesignSlides({
     for (const s of slides) {
       if (s.kind !== "queued") continue;
       live.add(s.id);
-      if (!map.has(s.id) && s.file.type.startsWith("image/")) {
+      const t = s.file.type;
+      if (!map.has(s.id) && (t.startsWith("image/") || t.startsWith("video/"))) {
         map.set(s.id, URL.createObjectURL(s.file));
         changed = true;
       }
@@ -439,14 +471,9 @@ export function ContentPlanDesignSlides({
 
   const addFiles = useCallback(
     (picked: File[]) => {
-      const allowVideo = !isCarousel;
-      const badType = picked.filter((f) => !designFileAllowed(f, allowVideo));
-      const tooBig = picked.filter(
-        (f) => designFileAllowed(f, allowVideo) && f.size > MAX_UPLOAD_BYTES,
-      );
-      const ok = picked.filter(
-        (f) => designFileAllowed(f, allowVideo) && f.size <= MAX_UPLOAD_BYTES,
-      );
+      const badType = picked.filter((f) => !designFileAllowed(f));
+      const tooBig = picked.filter((f) => designFileAllowed(f) && f.size > MAX_UPLOAD_BYTES);
+      const ok = picked.filter((f) => designFileAllowed(f) && f.size <= MAX_UPLOAD_BYTES);
       if (badType.length > 0) {
         toast.error(
           badType.length === 1
@@ -536,12 +563,14 @@ export function ContentPlanDesignSlides({
     (s: SlideItem): SlideMedia => {
       if (s.kind === "saved") {
         if (isContentPlanImagePath(s.path)) return { kind: "image", src: s.path, nextImage: true };
-        if (isContentPlanVideoPath(s.path)) return { kind: "video", name: designFileLabel(s.path) };
+        if (isContentPlanVideoPath(s.path)) {
+          return { kind: "video", name: designFileLabel(s.path), src: s.path };
+        }
         return { kind: "file", name: designFileLabel(s.path) };
       }
-      const url = previews.get(s.id);
+      const url = previews.get(s.id) ?? null;
+      if (s.file.type.startsWith("video/")) return { kind: "video", name: s.file.name, src: url };
       if (url) return { kind: "image", src: url, nextImage: false };
-      if (s.file.type.startsWith("video/")) return { kind: "video", name: s.file.name };
       return { kind: "file", name: s.file.name };
     },
     [previews],
@@ -588,7 +617,7 @@ export function ContentPlanDesignSlides({
           </div>
         ) : null}
         <FileDropZone
-          accept={SINGLE_ACCEPT}
+          accept={DESIGN_ACCEPT}
           multiple={false}
           disabled={disabled}
           onFiles={addFiles}
@@ -667,7 +696,7 @@ export function ContentPlanDesignSlides({
       ) : null}
 
       <FileDropZone
-        accept={CAROUSEL_ACCEPT}
+        accept={DESIGN_ACCEPT}
         multiple
         disabled={disabled || !canAdd}
         onFiles={addFiles}
@@ -675,13 +704,13 @@ export function ContentPlanDesignSlides({
         label={
           canAdd
             ? slides.length === 0
-              ? "Tarik gambar slide ke sini"
+              ? "Tarik gambar atau video slide ke sini"
               : "Tambah slide"
             : `Maksimal ${MAX_DESIGN_SLIDES} slide tercapai`
         }
         hint={
           canAdd
-            ? `Bisa banyak file sekaligus. Gambar, PDF, atau dokumen, maks. ${MAX_UPLOAD_LABEL} per file.`
+            ? `Bisa banyak file sekaligus. Gambar, video, PDF, atau dokumen, maks. ${MAX_UPLOAD_LABEL} per file.`
             : "Hapus slide lain dulu untuk menambah."
         }
       />
