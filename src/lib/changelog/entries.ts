@@ -37,6 +37,21 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-12-02-carousel-slide-video",
+    date: "2026-12-02",
+    title: "Carousel di Content Plan kini bisa berisi slide video",
+    category: "improved",
+    description:
+      "Slide carousel sekarang boleh berupa video (misalnya MP4), tidak hanya gambar. Gambar dan video bisa dicampur dalam satu carousel dan diurutkan seperti biasa.",
+    highlights: [
+      "Unggah video lewat tombol Pilih file atau tarik langsung ke area slide",
+      "Slide video tampil dengan cuplikan gambarnya di storyboard dan bisa diputar di preview",
+      "Video yang dilampirkan di tugas design carousel ikut masuk ke Content Plan saat tugas selesai",
+      "Batas ukuran yang tertulis kini 300 MB per file, sesuai batas yang memang berlaku",
+      "Unduhan zip berisi banyak video kini lebih ringan dan stabil",
+    ],
+  },
+  {
     id: "2026-12-02-mcp-rincian-transaksi-finance",
     date: "2026-12-02",
     title: "Claude kini bisa membaca rincian transaksi Finance untuk rekonsiliasi bank",

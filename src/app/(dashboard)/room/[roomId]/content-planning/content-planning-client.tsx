@@ -934,6 +934,7 @@ function DesignPreviewMedia({
     return (
       <div className={cn("bg-muted/30 relative w-full", PREVIEW_MEDIA_ASPECT)}>
         <video
+          key={path}
           src={path}
           controls
           playsInline

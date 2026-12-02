@@ -569,8 +569,10 @@ export async function syncContentPlanRowFromCompletedKanbanTask(params: {
   let nextPaths: string[] = [];
   switch (params.jenisKonten) {
     case ContentPlanJenis.CAROUSEL: {
-      const imgs = fileRows.filter((a) => a.mimeType.startsWith("image/"));
-      nextPaths = imgs.map((a) => a.publicPath!).slice(0, MAX_DESIGN_SLIDES);
+      const media = fileRows.filter(
+        (a) => a.mimeType.startsWith("image/") || a.mimeType.startsWith("video/"),
+      );
+      nextPaths = media.map((a) => a.publicPath!).slice(0, MAX_DESIGN_SLIDES);
       break;
     }
     case ContentPlanJenis.REELS: {

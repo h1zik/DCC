@@ -57,7 +57,7 @@ export type SaveRoomDocumentParams = {
   /**
    * Web `ReadableStream` dari `File.stream()`. Di-pipe langsung ke disk agar
    * tidak perlu menyalin seluruh berkas ke `Buffer` (penting untuk unggahan
-   * besar — batas 500 MB).
+   * besar — batas `MAX_UPLOAD_BYTES`).
    */
   body: ReadableStream<Uint8Array>;
   tags?: string[];
