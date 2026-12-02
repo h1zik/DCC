@@ -37,6 +37,21 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-12-02-mcp-rincian-transaksi-finance",
+    date: "2026-12-02",
+    title: "Claude kini bisa membaca rincian transaksi Finance untuk rekonsiliasi bank",
+    category: "new",
+    description:
+      "Koneksi DCC di Claude sekarang memberi rincian uang masuk dan uang keluar per transaksi, bukan hanya angka total per bulan. Tim Finance bisa mencocokkan mutasi m-banking dengan catatan DCC satu per satu.",
+    highlights: [
+      "Daftar akun kas dan bank beserta saldonya",
+      "Mutasi per transaksi lengkap dengan tanggal, nomor jurnal, nominal, memo, akun lawan, dan pihak terkait",
+      "Saldo awal dan saldo akhir periode untuk dibandingkan dengan rekening koran",
+      "Transfer antar rekening dan jurnal pembalik ditandai supaya tidak membingungkan",
+      "Hanya membaca data: tidak ada catatan Finance yang berubah",
+    ],
+  },
+  {
     id: "2026-11-21-product-discovery-detail-shopee",
     date: "2026-11-21",
     title: "Product Discovery Shopee kini mengambil detail lengkap tiap produk",

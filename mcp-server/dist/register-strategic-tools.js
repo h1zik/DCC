@@ -1,4 +1,8 @@
 import { z } from "zod";
+const isoDateSchema = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Format YYYY-MM-DD")
+    .optional();
 export function registerStrategicTools(server, deps) {
     const { dccFetch, buildQuery, asText, limitSchema, roomNameSchema } = deps;
     server.tool("get_company_executive_briefing", "Snapshot holistik kondisi perusahaan: KPI, overdue, approval, pipeline, stok kritis, outgoing sales, finance pulse, absensi.", {}, async () => asText(await dccFetch("/api/ai/executive/briefing")));
@@ -34,6 +38,57 @@ export function registerStrategicTools(server, deps) {
         year: z.number().int().optional(),
         month: z.number().int().min(1).max(12).optional(),
     }, async ({ year, month }) => asText(await dccFetch(`/api/ai/finance/budget-vs-actual${buildQuery({ year, month })}`)));
+    server.tool("list_finance_cash_accounts", "Daftar akun kas/bank di buku besar DCC: kode akun, nama, rekening bank terkait (institusi, nomor tersamar), dan saldo. Panggil ini dulu untuk tahu accountCode mana yang mewakili rekening m-banking tertentu sebelum list_finance_transactions.", {}, async () => asText(await dccFetch("/api/ai/finance/cash-accounts")));
+    server.tool("list_finance_transactions", "Rincian mutasi finance PER TRANSAKSI (baris jurnal), uang masuk maupun keluar — tool utama untuk rekonsiliasi mutasi m-banking/rekening koran dengan catatan DCC. Tiap baris: tanggal, nomor jurnal, akun, arah (in/out), nominal, memo, referensi, akun lawan, pihak/vendor, penanda transfer antar rekening dan jurnal pembalik. Juga mengembalikan total masuk/keluar serta saldo awal & akhir periode. Hasil dipaginasi: bila pagination.hasMore true, panggil lagi dengan offset = pagination.nextOffset sampai habis sebelum menyimpulkan.", {
+        from: isoDateSchema.describe("Tanggal awal YYYY-MM-DD (tanggal transaksi). Default: awal bulan berjalan"),
+        to: isoDateSchema.describe("Tanggal akhir YYYY-MM-DD, inklusif. Default: akhir bulan berjalan"),
+        accountCode: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Kode akun buku besar dari list_finance_cash_accounts. Kosong = semua akun kas/bank. Untuk rekonsiliasi satu rekening, isi kode akunnya"),
+        direction: z
+            .enum(["in", "out", "all"])
+            .optional()
+            .describe("in = uang masuk (debit), out = uang keluar (kredit). Default all"),
+        amount: z
+            .number()
+            .positive()
+            .optional()
+            .describe("Cari nominal persis dalam Rupiah, mis. 1250000"),
+        q: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Cari teks di nomor jurnal, referensi, atau memo"),
+        includeDrafts: z
+            .boolean()
+            .optional()
+            .describe("true = ikut tampilkan jurnal DRAFT (belum diposting, ditandai status DRAFT). Default false"),
+        limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(200)
+            .optional()
+            .describe("Baris per halaman. Default 100, maks 200"),
+        offset: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe("Lewati N baris pertama (paginasi). Default 0"),
+    }, async ({ from, to, accountCode, direction, amount, q, includeDrafts, limit, offset }) => asText(await dccFetch(`/api/ai/finance/transactions${buildQuery({
+        from,
+        to,
+        accountCode,
+        direction,
+        amount,
+        q,
+        includeDrafts: includeDrafts ? "true" : undefined,
+        limit,
+        offset,
+    })}`)));
     server.tool("get_blocked_tasks_summary", "Semua tugas berstatus BLOCKED lintas ruangan.", { limit: limitSchema }, async ({ limit }) => asText(await dccFetch(`/api/ai/tasks/blocked${buildQuery({ limit })}`)));
     server.tool("get_attendance_weekly_trend", "Trend kehadiran 7 hari: check-in, sakit, izin, estimasi absent.", {}, async () => asText(await dccFetch("/api/ai/attendance/weekly-trend")));
     server.tool("list_org_users", "Daftar pengguna organisasi (nama, email, role). Untuk jumlah/judul tugas per user pakai get_users_task_overview atau get_user_tasks.", {
