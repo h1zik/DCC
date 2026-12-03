@@ -48,8 +48,9 @@ export async function notifyPicTaskViaWhatsApp(params: {
 }): Promise<void> {
   if (!isWhatsAppConfigured()) return;
 
-  const user = await prisma.user.findUnique({
-    where: { id: params.assigneeId },
+  // Akun nonaktif tidak dikirimi apa pun.
+  const user = await prisma.user.findFirst({
+    where: { id: params.assigneeId, deactivatedAt: null },
     select: { name: true, whatsappPhone: true },
   });
   const phone = normalizeWhatsAppE164(user?.whatsappPhone);
@@ -99,6 +100,7 @@ export async function notifyRoomManagersTaskDoneViaWhatsApp(params: {
   const managers = await prisma.roomMember.findMany({
     where: {
       roomId: params.roomId,
+      user: { deactivatedAt: null },
       role: {
         in: [
           RoomMemberRole.ROOM_MANAGER,

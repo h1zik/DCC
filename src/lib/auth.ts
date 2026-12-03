@@ -1,4 +1,4 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
@@ -12,7 +12,21 @@ import {
   registerLoginFailure,
   resetLogin,
 } from "@/lib/auth-rate-limit";
+import {
+  getUserAccessState,
+  isSessionStillValid,
+} from "@/lib/user-access-state";
+import { ACCOUNT_DEACTIVATED_CODE } from "@/lib/auth-error-codes";
 import type { UserRole } from "@prisma/client";
+
+/**
+ * Login ditolak karena akun dinonaktifkan admin. Hanya dilempar SETELAH kata
+ * sandi terbukti benar, jadi orang yang tidak tahu kata sandinya tidak bisa
+ * memakai pesan ini untuk menebak status akun.
+ */
+class AccountDeactivatedError extends CredentialsSignin {
+  code = ACCOUNT_DEACTIVATED_CODE;
+}
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -76,6 +90,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         resetLogin(key);
 
+        if (user.deactivatedAt) {
+          console.warn(
+            `[auth] login ditolak (akun dinonaktifkan) untuk ${user.email} dari ${ip}`,
+          );
+          throw new AccountDeactivatedError();
+        }
+
         return {
           id: user.id,
           email: user.email,
@@ -85,6 +106,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           employmentType: user.employmentType,
           bio: user.bio ?? undefined,
           customRoleName: user.customRole?.name ?? null,
+          sessionVersion: user.sessionVersion,
         };
       },
     }),
@@ -94,6 +116,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     jwt: async (params) => {
       const token = await authConfig.callbacks.jwt(params);
       if (!token) return token;
+
+      if (params.user) {
+        // Baru saja login: `authorize` sudah memastikan akunnya aktif. Catat
+        // versi sesi supaya token ini bisa dicabut nanti.
+        token.sessionVersion = params.user.sessionVersion ?? 0;
+      } else {
+        // Setiap pembacaan sesi berikutnya: cocokkan ke database. Akun yang
+        // dihapus, dinonaktifkan, atau versi sesinya sudah dinaikkan →
+        // `null` = sesi tidak sah (Auth.js sekaligus menghapus cookie-nya).
+        // Inilah satu-satunya gerbang untuk semua pemanggil `auth()`; kalau
+        // database gagal dibaca, error dibiarkan naik (fail-closed).
+        if (!token.id) return null;
+        const state = await getUserAccessState(token.id as string);
+        if (!isSessionStillValid(state, token.sessionVersion)) return null;
+      }
 
       // Backfill token lama (dibuat sebelum field role/employmentType ada) —
       // butuh Prisma, jadi HANYA di config penuh ini, bukan di authConfig

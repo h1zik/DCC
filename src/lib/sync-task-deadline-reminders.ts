@@ -22,6 +22,8 @@ export async function syncTaskDeadlineWhatsAppReminders() {
     include: {
       project: { include: { brand: true, room: { select: { name: true } } } },
       assignees: {
+        // PIC yang akunnya dinonaktifkan tidak dikirimi pengingat.
+        where: { user: { deactivatedAt: null } },
         include: {
           user: { select: { name: true, whatsappPhone: true } },
         },

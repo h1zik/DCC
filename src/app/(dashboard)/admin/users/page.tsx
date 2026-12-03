@@ -36,7 +36,12 @@ export default async function AdminUsersPage() {
   }
   await ensureCustomRolesSeeded();
 
-  const [rawUsers, roles] = await Promise.all([
+  const publicLinkWhere = {
+    token: { not: null },
+    OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+  };
+
+  const [rawUsers, roles, documentLinks, folderLinks] = await Promise.all([
     prisma.user.findMany({
       orderBy: { email: "asc" },
       select: {
@@ -47,6 +52,7 @@ export default async function AdminUsersPage() {
         role: true,
         employmentType: true,
         createdAt: true,
+        deactivatedAt: true,
         lastSeenAt: true,
         customRoleId: true,
         customRole: {
@@ -97,7 +103,27 @@ export default async function AdminUsersPage() {
         isProtected: true,
       },
     }),
+    // Link publik (tanpa login) yang masih berlaku, per pembuatnya — ikut mati
+    // saat pembuatnya dinonaktifkan, jadi jumlahnya ditampilkan di konfirmasi.
+    prisma.roomDocumentShare.groupBy({
+      by: ["createdById"],
+      where: publicLinkWhere,
+      _count: { _all: true },
+    }),
+    prisma.roomDocumentFolderShare.groupBy({
+      by: ["createdById"],
+      where: publicLinkWhere,
+      _count: { _all: true },
+    }),
   ]);
+
+  const publicLinkCounts = new Map<string, number>();
+  for (const row of [...documentLinks, ...folderLinks]) {
+    publicLinkCounts.set(
+      row.createdById,
+      (publicLinkCounts.get(row.createdById) ?? 0) + row._count._all,
+    );
+  }
 
   // Status online & label aktivitas dihitung di server agar HTML awal dan
   // hidrasi client konsisten (tanpa Date.now() di render client).
@@ -134,7 +160,9 @@ export default async function AdminUsersPage() {
         : null,
       inheritedCapabilities: inheritedCapabilities(u.role, customRole),
       capabilityOverrides: capabilities,
+      publicLinkCount: publicLinkCounts.get(u.id) ?? 0,
       online:
+        !u.deactivatedAt &&
         lastSeenAt != null &&
         nowMs - lastSeenAt.getTime() <= ONLINE_THRESHOLD_MS,
       lastSeenLabel: lastSeenLabel(lastSeenAt, nowMs),
@@ -146,6 +174,7 @@ export default async function AdminUsersPage() {
     return acc;
   }, {});
   const onlineCount = users.filter((u) => u.online).length;
+  const deactivatedCount = users.filter((u) => u.deactivatedAt).length;
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -187,6 +216,18 @@ export default async function AdminUsersPage() {
                   {counts.ADMINISTRATOR}
                 </span>
                 Admin
+              </PageHeroChip>
+            ) : null}
+            {deactivatedCount > 0 ? (
+              <PageHeroChip>
+                <span
+                  className="bg-muted-foreground/50 size-1.5 rounded-full"
+                  aria-hidden
+                />
+                <span className="text-foreground font-semibold tabular-nums">
+                  {deactivatedCount}
+                </span>
+                nonaktif
               </PageHeroChip>
             ) : null}
           </>

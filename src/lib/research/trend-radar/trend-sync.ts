@@ -47,7 +47,7 @@ export async function generateWatchlistDigests(): Promise<{ queued: number }> {
 
 export async function notifyTrendDigestReady(): Promise<void> {
   const analysts = await prisma.user.findMany({
-    where: { role: UserRole.MARKET_ANALYST },
+    where: { role: UserRole.MARKET_ANALYST, deactivatedAt: null },
     select: { id: true },
   });
 

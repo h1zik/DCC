@@ -114,7 +114,7 @@ async function notifyScheduleUsers(params: {
   );
   if (!isWhatsAppConfigured()) return;
   const users = await prisma.user.findMany({
-    where: { id: { in: uniq } },
+    where: { id: { in: uniq }, deactivatedAt: null },
     select: { id: true, name: true, whatsappPhone: true },
   });
   await Promise.all(

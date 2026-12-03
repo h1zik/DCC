@@ -64,6 +64,8 @@ export async function syncOverdueTasks() {
       roomProcess: true,
       customProcessPhaseId: true,
       assignees: {
+        // PIC yang akunnya dinonaktifkan tidak dikabari.
+        where: { user: { deactivatedAt: null } },
         select: { userId: true, user: { select: { name: true, whatsappPhone: true } } },
       },
       project: {

@@ -74,6 +74,38 @@ export async function mintVoiceToken(input: {
   return { token: await at.toJwt(), serverUrl: config.url };
 }
 
+/**
+ * Keluarkan satu user dari semua voice channel yang sedang ia ikuti — dipakai
+ * saat akunnya dinonaktifkan. Identity peserta LiveKit = id user (lihat
+ * `mintVoiceToken`). Mengembalikan jumlah koneksi yang diputus.
+ *
+ * Catatan: ini memutus koneksi yang sedang berjalan. Token voice yang sudah
+ * dicetak tetap berlaku sampai TTL-nya habis; token baru tidak bisa diminta
+ * karena `/api/voice/token` menolak sesi akun nonaktif.
+ */
+export async function removeUserFromVoiceRooms(userId: string): Promise<number> {
+  const config = readVoiceConfig();
+  if (!config) return 0;
+
+  const service = getRoomService(config);
+  const rooms = await service.listRooms();
+  const voiceRooms = rooms.filter(
+    (room) =>
+      room.name.startsWith(`${VOICE_ROOM_PREFIX}:`) && room.numParticipants > 0,
+  );
+
+  let removed = 0;
+  await Promise.all(
+    voiceRooms.map(async (room) => {
+      const participants = await service.listParticipants(room.name);
+      if (!participants.some((p) => p.identity === userId)) return;
+      await service.removeParticipant(room.name, userId);
+      removed += 1;
+    }),
+  );
+  return removed;
+}
+
 function toParticipantView(p: ParticipantInfo): VoiceParticipantView {
   let image: string | null = null;
   if (p.metadata) {

@@ -12,6 +12,8 @@ export default async function SharedDocumentPage({ params }: PageProps) {
     where: {
       token,
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      // Link buatan akun yang dinonaktifkan ikut mati.
+      createdBy: { deactivatedAt: null },
       document: {
         trashedAt: null,
         OR: [{ folderId: null }, { folder: { trashedAt: null } }],
@@ -35,6 +37,7 @@ export default async function SharedDocumentPage({ params }: PageProps) {
         where: {
           token,
           OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          createdBy: { deactivatedAt: null },
           folder: { trashedAt: null },
         },
         select: {

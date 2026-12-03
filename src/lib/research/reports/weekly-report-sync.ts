@@ -10,7 +10,7 @@ export async function generateWeeklyReports(): Promise<{ reportId: string }> {
   const periodStart = new Date(periodEnd.getTime() - 7 * 24 * 60 * 60 * 1000);
 
   const analyst = await prisma.user.findFirst({
-    where: { role: UserRole.MARKET_ANALYST },
+    where: { role: UserRole.MARKET_ANALYST, deactivatedAt: null },
     select: { id: true },
   });
 
@@ -40,7 +40,7 @@ export async function generateWeeklyReports(): Promise<{ reportId: string }> {
 
 export async function notifyWeeklyReportReady(): Promise<void> {
   const analysts = await prisma.user.findMany({
-    where: { role: UserRole.MARKET_ANALYST },
+    where: { role: UserRole.MARKET_ANALYST, deactivatedAt: null },
     select: { id: true },
   });
 

@@ -14,7 +14,6 @@ import {
   isStudioWorkspaceRoute,
 } from "@/lib/routes";
 import { isMarketAnalyst, isStudioOrProjectManager } from "@/lib/roles";
-import { defaultHomeForRole } from "@/lib/role-home";
 import { NextResponse } from "next/server";
 
 // Instance NextAuth ringan khusus proxy: cukup verifikasi JWT, tanpa
@@ -26,12 +25,17 @@ export default auth((req) => {
   const isLoggedIn = !!req.auth;
   const role = req.auth?.user?.role as UserRole | undefined;
 
+  /**
+   * `/login` selalu dilewatkan. Memulangkan user yang sudah login ke beranda
+   * dikerjakan halaman login sendiri (`src/app/login/page.tsx`) dengan sesi
+   * yang sudah dicek ke database.
+   *
+   * Proxy hanya memegang JWT: cookie akun yang dinonaktifkan/dihapus masih
+   * terlihat "login" di sini, padahal layout sudah menolaknya dan melempar ke
+   * `/login`. Kalau proxy ikut me-redirect dari `/login`, hasilnya redirect
+   * loop tanpa akhir.
+   */
   if (pathname.startsWith("/login")) {
-    if (isLoggedIn) {
-      return NextResponse.redirect(
-        new URL(defaultHomeForRole(role), req.nextUrl),
-      );
-    }
     return NextResponse.next();
   }
 

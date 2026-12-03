@@ -125,6 +125,8 @@ export async function listBrandOptions(): Promise<Option[]> {
 
 export async function listUserOptions(): Promise<Option[]> {
   const users = await prisma.user.findMany({
+    // Akun nonaktif tidak ditawarkan sebagai pilihan baru.
+    where: { deactivatedAt: null },
     orderBy: { name: "asc" },
     select: { id: true, name: true, email: true },
   });

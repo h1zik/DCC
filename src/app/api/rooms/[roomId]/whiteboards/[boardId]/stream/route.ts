@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { isUserAccessActive } from "@/lib/user-access-state";
 import { resolveWhiteboardAccess } from "@/lib/whiteboard/board-access";
 import {
   listPresence,
@@ -34,6 +35,11 @@ type Ctx = { params: Promise<{ roomId: string; boardId: string }> };
 const DB_TAIL_INTERVAL_MS = 1200;
 /** Ping berkala agar proxy tidak menutup koneksi yang dianggap idle. */
 const HEARTBEAT_INTERVAL_MS = 20_000;
+/**
+ * Sesi hanya dicek saat tersambung, padahal stream bisa hidup puluhan menit.
+ * Cek ulang berkala supaya akun yang dinonaktifkan/dihapus langsung diputus.
+ */
+const ACCESS_RECHECK_INTERVAL_MS = 60_000;
 /** Umur maksimum satu koneksi SSE; klien menyambung ulang otomatis. */
 const MAX_STREAM_MS = 25 * 60 * 1000;
 
@@ -42,6 +48,7 @@ export async function GET(req: Request, { params }: Ctx) {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Belum masuk." }, { status: 401 });
   }
+  const userId = session.user.id;
   const { roomId, boardId } = await params;
 
   const access = await resolveWhiteboardAccess(boardId, session.user.id);
@@ -59,6 +66,7 @@ export async function GET(req: Request, { params }: Ctx) {
   let unsubscribe: (() => void) | null = null;
   let dbTail: ReturnType<typeof setInterval> | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
+  let accessCheck: ReturnType<typeof setInterval> | null = null;
   let lifetime: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
 
@@ -81,6 +89,7 @@ export async function GET(req: Request, { params }: Ctx) {
         unsubscribe?.();
         if (dbTail) clearInterval(dbTail);
         if (heartbeat) clearInterval(heartbeat);
+        if (accessCheck) clearInterval(accessCheck);
         if (lifetime) clearTimeout(lifetime);
         try {
           controller.close();
@@ -146,6 +155,21 @@ export async function GET(req: Request, { params }: Ctx) {
         }
       }, HEARTBEAT_INTERVAL_MS);
 
+      accessCheck = setInterval(() => {
+        void (async () => {
+          if (closed) return;
+          try {
+            if (await isUserAccessActive(userId)) return;
+            // "gone" menghentikan klien menyambung ulang; koneksi berikutnya
+            // toh ditolak `auth()`.
+            send("gone", {});
+            cleanup();
+          } catch {
+            // Kegagalan sesaat ke DB tidak perlu memutus stream.
+          }
+        })();
+      }, ACCESS_RECHECK_INTERVAL_MS);
+
       lifetime = setTimeout(() => {
         send("reconnect", {});
         cleanup();
@@ -163,6 +187,7 @@ export async function GET(req: Request, { params }: Ctx) {
       unsubscribe?.();
       if (dbTail) clearInterval(dbTail);
       if (heartbeat) clearInterval(heartbeat);
+      if (accessCheck) clearInterval(accessCheck);
       if (lifetime) clearTimeout(lifetime);
     },
   });

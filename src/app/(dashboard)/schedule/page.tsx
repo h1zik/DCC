@@ -37,6 +37,8 @@ export default async function SchedulePage() {
       },
     }),
     prisma.user.findMany({
+      // Akun nonaktif tidak ditawarkan sebagai peserta baru.
+      where: { deactivatedAt: null },
       select: { id: true, name: true, email: true },
       orderBy: { email: "asc" },
     }),

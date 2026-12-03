@@ -11,6 +11,8 @@ export async function GET() {
   }
 
   const users = await prisma.user.findMany({
+    // Akun nonaktif tidak tampil di daftar tim/online.
+    where: { deactivatedAt: null },
     select: {
       id: true,
       name: true,

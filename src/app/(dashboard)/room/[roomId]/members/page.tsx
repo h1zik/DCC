@@ -54,6 +54,8 @@ export default async function RoomMembersPage({ params }: PageProps) {
       ? prisma.user.findMany({
           where: {
             role: { notIn: [UserRole.FINANCE, UserRole.CEO] },
+            // Akun nonaktif tidak ditawarkan sebagai anggota baru.
+            deactivatedAt: null,
           },
           orderBy: { email: "asc" },
           select: { id: true, name: true, email: true, role: true },

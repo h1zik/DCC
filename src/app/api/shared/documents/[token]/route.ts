@@ -14,7 +14,13 @@ type Ctx = { params: Promise<{ token: string }> };
 
 export async function GET(_request: Request, { params }: Ctx) {
   const { token } = await params;
-  const active = { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] };
+  // Link hanya berlaku selama belum kedaluwarsa DAN akun pembuatnya masih
+  // aktif — link buatan akun yang dinonaktifkan ikut mati (dan hidup lagi
+  // bila akunnya diaktifkan kembali).
+  const active = {
+    OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    createdBy: { deactivatedAt: null },
+  };
   const documentShare = await prisma.roomDocumentShare.findFirst({
     where: {
       token,
