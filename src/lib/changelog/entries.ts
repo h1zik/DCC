@@ -37,6 +37,23 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-12-03-mcp-draf-jurnal-finance",
+    date: "2026-12-03",
+    title: "Claude kini bisa menyiapkan draf jurnal Finance",
+    category: "new",
+    description:
+      "Lewat koneksi DCC di Claude, tim Finance bisa meminta Claude menginput jurnal. Jurnal dari Claude selalu masuk sebagai draf dan tidak memengaruhi laporan sampai tim Finance memeriksa lalu mempostingnya di DCC.",
+    highlights: [
+      "Draf muncul di Keuangan > Jurnal, bagian Draf belum diposting, dengan pembuat \"Claude (MCP)\"",
+      "Posting tetap hanya bisa dilakukan tim Finance di DCC; Claude tidak bisa memposting maupun membalik jurnal",
+      "Nomor referensi yang sama tidak akan menghasilkan dua jurnal, jadi aman bila permintaan terkirim ulang",
+      "Jurnal yang tidak seimbang, akun yang tidak dikenal, dan tanggal di periode tutup buku langsung ditolak",
+      "Claude bisa menghapus draf buatannya sendiri bila salah; jurnal buatan tim tidak bisa disentuh",
+      "Baris hutang dan piutang usaha tetap diinput di DCC karena membutuhkan data tagihan",
+      "Daftar draf kini menampilkan siapa pembuat tiap draf",
+    ],
+  },
+  {
     id: "2026-12-03-nonaktifkan-akun",
     date: "2026-12-03",
     title: "Admin kini bisa menonaktifkan akun karyawan yang sudah keluar",

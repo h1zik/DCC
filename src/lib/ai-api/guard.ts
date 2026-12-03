@@ -1,7 +1,10 @@
 import {
   aiRoleLabel,
+  FINANCE_WRITE_TOKEN_MIN_LENGTH,
   hasAiApiCredentialConfig,
   isAiApiPathAllowed,
+  isFinanceWriteAuthorized,
+  isFinanceWriteEnabled,
   resolveAiApiCredential,
   type AiApiRole,
   type AiApiScope,
@@ -79,6 +82,47 @@ export function guardAiApiRequest(req: Request):
     ok: true,
     ctx: { role, scope: credential.scope, keyId: credential.keyId },
   };
+}
+
+/**
+ * Guard jalur TULIS finance (buat/hapus draf jurnal). Sengaja terpisah dari
+ * `guardAiApiRequest`: token baca & token research tidak pernah lolos di sini,
+ * dan tanpa `AI_FINANCE_WRITE_TOKEN` yang valid fiturnya mati (503).
+ */
+export function guardAiApiWriteRequest(
+  req: Request,
+): { ok: true } | { ok: false; response: Response } {
+  if (!isFinanceWriteEnabled()) {
+    return {
+      ok: false,
+      response: aiApiError(
+        "Penulisan jurnal lewat API belum diaktifkan. Set AI_FINANCE_WRITE_TOKEN " +
+          `(minimal ${FINANCE_WRITE_TOKEN_MIN_LENGTH} karakter, berbeda dari token baca) di environment.`,
+        503,
+      ),
+    };
+  }
+
+  if (!isFinanceWriteAuthorized(req)) {
+    return { ok: false, response: aiApiError("Unauthorized", 401) };
+  }
+
+  // Bucket terpisah dari jalur baca supaya rekonsiliasi (banyak GET) tidak
+  // menghabiskan jatah tulis, dan sebaliknya.
+  const rate = checkAiApiRateLimit(`write:${clientKey(req)}`);
+  if (!rate.allowed) {
+    return {
+      ok: false,
+      response: aiApiError("Rate limit exceeded", 429, {
+        retryAfterSec: rate.retryAfterSec,
+      }),
+    };
+  }
+
+  console.info(
+    `[ai-api] ${req.method} ${new URL(req.url).pathname} key=finance-write`,
+  );
+  return { ok: true };
 }
 
 export function parseLimitParam(

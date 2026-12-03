@@ -109,6 +109,42 @@ export function resolveAiApiCredential(req: Request): AiApiCredential | null {
   return null;
 }
 
+/** Panjang minimum token tulis — menolak nilai lemah/placeholder (fail-closed). */
+export const FINANCE_WRITE_TOKEN_MIN_LENGTH = 24;
+
+/**
+ * Token TULIS finance (`AI_FINANCE_WRITE_TOKEN`) — kredensial terpisah dari
+ * token baca. Jalur tulis mati secara default: mengembalikan `null` (guard
+ * membalas 503) bila env tidak diset, terlalu pendek, ATAU nilainya sama
+ * dengan token baca/research. Aturan terakhir memastikan token baca yang
+ * bocor atau dibagikan ke klien lain tidak pernah bisa menulis jurnal hanya
+ * karena operator menyalin nilainya ke dua env.
+ */
+export function resolveFinanceWriteToken(): string | null {
+  const token = process.env.AI_FINANCE_WRITE_TOKEN?.trim();
+  if (!token || token.length < FINANCE_WRITE_TOKEN_MIN_LENGTH) return null;
+  for (const other of [
+    process.env.AI_READ_API_TOKEN?.trim(),
+    process.env.AI_RESEARCH_API_TOKEN?.trim(),
+  ]) {
+    if (other && secretEquals(token, other)) return null;
+  }
+  return token;
+}
+
+export function isFinanceWriteEnabled(): boolean {
+  return resolveFinanceWriteToken() !== null;
+}
+
+/** True hanya bila bearer request persis sama dengan token tulis finance. */
+export function isFinanceWriteAuthorized(req: Request): boolean {
+  const expected = resolveFinanceWriteToken();
+  if (!expected) return false;
+  const auth = req.headers.get("authorization") ?? "";
+  const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  return Boolean(bearer) && secretEquals(bearer, expected);
+}
+
 export function isAiApiPathAllowed(
   scope: AiApiScope,
   pathname: string,

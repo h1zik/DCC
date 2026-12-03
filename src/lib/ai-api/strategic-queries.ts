@@ -41,6 +41,7 @@ import {
   canViewOrgUsers,
   canViewResearchHub,
   canViewTasks,
+  isFinanceWriteEnabled,
 } from "./auth";
 import {
   getKpiOverview,
@@ -851,8 +852,15 @@ export function aiGetMcpCapabilities(role: AiApiRole) {
       contentPlanning: canViewBrandPipeline(role),
       researchHub: canViewResearchHub(role),
       kolHub: canViewKol(role),
+      // Satu-satunya kemampuan tulis: draf jurnal finance. Terikat pada token
+      // tulis terpisah (bukan role), jadi ini hanya menandai fiturnya aktif di
+      // server — tool-nya muncul bila MCP juga memegang token tersebut.
+      financeJournalDraftWrite: isFinanceWriteEnabled(),
     },
-    note: "Semua tool read-only. Gunakan header x-dcc-role untuk simulasi peran.",
+    note:
+      "Semua tool read-only, kecuali create_journal_entry & delete_journal_draft " +
+      "(hanya DRAF jurnal finance; posting tetap dilakukan tim Finance di DCC). " +
+      "Gunakan header x-dcc-role untuk simulasi peran.",
   };
 }
 

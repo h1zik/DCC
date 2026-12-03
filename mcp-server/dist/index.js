@@ -1,6 +1,7 @@
 /**
 
- * MCP server read-only untuk Odysseus -> DCC Railway.
+ * MCP server untuk Odysseus/Claude -> DCC Railway. Read-only, kecuali tool
+ * draf jurnal finance yang hanya aktif bila DCC_AI_FINANCE_WRITE_TOKEN diset.
 
  * Transport: Streamable HTTP (dengan manajemen sesi).
 
@@ -30,6 +31,12 @@
 
  *        MCP_HTTP_AUTH_TOKEN=<rahasia> # jika diset, klien wajib kirim "Authorization: Bearer <rahasia>"
 
+ *        # opsional (tool tulis draf jurnal: create_journal_entry, delete_journal_draft):
+
+ *        DCC_AI_FINANCE_WRITE_TOKEN=<sama dengan AI_FINANCE_WRITE_TOKEN di Railway>
+
+ *        #   hanya berlaku di toolset full DAN bila MCP_HTTP_AUTH_TOKEN diset
+
  *   3. Jalankan: npm start (server listen di http://<host>:<port><path>)
 
  *   4. Di klien MCP (Odysseus / lainnya), daftarkan sebagai server tipe
@@ -40,7 +47,7 @@
 
  */
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -48,6 +55,8 @@ import { z } from "zod";
 const DCC_AI_API_URL = (process.env.DCC_AI_API_URL ?? "").replace(/\/$/, "");
 const DCC_AI_READ_API_TOKEN = process.env.DCC_AI_READ_API_TOKEN ?? "";
 const DCC_AI_ROLE = (process.env.DCC_AI_ROLE ?? "CEO").toUpperCase();
+/** Token TULIS finance — kosong = tool tulis tidak didaftarkan sama sekali. */
+const DCC_AI_FINANCE_WRITE_TOKEN = (process.env.DCC_AI_FINANCE_WRITE_TOKEN ?? "").trim();
 function resolveToolset() {
     const value = (process.env.MCP_TOOLSET ?? "full").trim().toLowerCase();
     if (value === "full" || value === "research")
@@ -74,6 +83,46 @@ async function dccFetch(path) {
         headers["x-dcc-role"] = DCC_AI_ROLE;
     const res = await fetch(`${DCC_AI_API_URL}${path}`, {
         headers,
+    });
+    const body = (await res.json().catch(() => ({})));
+    if (!res.ok) {
+        const err = typeof body.error === "string" ? body.error : `HTTP ${res.status}`;
+        throw new Error(`DCC API error: ${err}`);
+    }
+    return body;
+}
+/**
+ * Tool tulis jurnal hanya aktif bila KEDUANYA terpenuhi:
+ *  - `DCC_AI_FINANCE_WRITE_TOKEN` diset (token tulis terpisah dari token baca);
+ *  - endpoint MCP ini dilindungi `MCP_HTTP_AUTH_TOKEN`.
+ * Syarat kedua menutup celah fail-open: tanpa bearer, siapa pun yang tahu URL
+ * MCP bisa memanggil tool — bisa diterima untuk baca, tidak untuk tulis.
+ */
+function financeWriteStatus() {
+    if (MCP_TOOLSET !== "full") {
+        return { enabled: false, reason: "toolset bukan full" };
+    }
+    if (!DCC_AI_FINANCE_WRITE_TOKEN) {
+        return { enabled: false, reason: "DCC_AI_FINANCE_WRITE_TOKEN belum diset" };
+    }
+    if (!(process.env.MCP_HTTP_AUTH_TOKEN ?? "").trim()) {
+        return {
+            enabled: false,
+            reason: "DCC_AI_FINANCE_WRITE_TOKEN diset tetapi MCP_HTTP_AUTH_TOKEN kosong — tool tulis DIMATIKAN",
+        };
+    }
+    return { enabled: true, reason: "aktif" };
+}
+/** POST JSON ke jalur tulis DCC. Selalu memakai token tulis, bukan token baca. */
+async function dccWrite(path, payload) {
+    const res = await fetch(`${DCC_AI_API_URL}${path}`, {
+        method: "POST",
+        headers: {
+            Authorization: `Bearer ${DCC_AI_FINANCE_WRITE_TOKEN}`,
+            Accept: "application/json",
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload ?? {}),
     });
     const body = (await res.json().catch(() => ({})));
     if (!res.ok) {
@@ -113,7 +162,7 @@ async function buildServer() {
         name: MCP_TOOLSET === "research"
             ? "dcc-research-team"
             : "dcc-read-api",
-        version: "3.3.0",
+        version: "3.4.0",
     });
     if (MCP_TOOLSET === "research") {
         const { registerResearchTools } = await import("./register-research-tools.js");
@@ -325,6 +374,12 @@ async function buildServer() {
         asText,
         limitSchema,
     });
+    // Tool TULIS (draf jurnal finance) — mati secara default; lihat
+    // `financeWriteStatus`. Profil research tidak pernah sampai ke sini.
+    if (financeWriteStatus().enabled) {
+        const { registerFinanceWriteTools } = await import("./register-finance-write-tools.js");
+        registerFinanceWriteTools(server, { dccWrite, asText });
+    }
     return server;
 }
 // ---------------------------------------------------------------------------
@@ -371,7 +426,10 @@ function isAuthorized(req) {
         return true;
     const header = req.headers.authorization ?? "";
     const expected = `Bearer ${HTTP_AUTH_TOKEN}`;
-    return header === expected;
+    // Konstan-waktu: bearer ini kini juga menjaga tool tulis jurnal.
+    const a = Buffer.from(header, "utf8");
+    const b = Buffer.from(expected, "utf8");
+    return a.length === b.length && timingSafeEqual(a, b);
 }
 async function handlePost(req, res) {
     let body;
@@ -452,6 +510,13 @@ function main() {
         console.error(`[dcc-mcp] Streamable HTTP transport listening di http://${HTTP_HOST}:${HTTP_PORT}${HTTP_PATH}` +
             ` toolset=${MCP_TOOLSET}` +
             (HTTP_AUTH_TOKEN ? " (bearer auth aktif)" : " (tanpa auth)"));
+        const write = financeWriteStatus();
+        if (write.enabled) {
+            console.error("[dcc-mcp] tool tulis draf jurnal finance: AKTIF");
+        }
+        else if (DCC_AI_FINANCE_WRITE_TOKEN) {
+            console.warn(`[dcc-mcp] PERINGATAN: ${write.reason}.`);
+        }
     });
 }
 main();

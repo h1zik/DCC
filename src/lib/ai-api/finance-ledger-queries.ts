@@ -95,6 +95,51 @@ export async function aiListFinanceCashAccounts(role: AiApiRole) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Bagan akun (COA)                                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Daftar akun buku besar aktif — sumber `accountCode` untuk tool
+ * `create_journal_entry`. Tanpa saldo: untuk saldo kas/bank pakai
+ * `aiListFinanceCashAccounts`.
+ */
+export async function aiListFinanceAccounts(role: AiApiRole) {
+  if (!canViewFinanceSummary(role)) {
+    return accessDenied("Akses rincian finance tidak tersedia untuk peran ini.");
+  }
+
+  const accounts = await prisma.financeLedgerAccount.findMany({
+    where: { isActive: true },
+    orderBy: [{ code: "asc" }],
+    select: {
+      code: true,
+      name: true,
+      type: true,
+      tracksCashflow: true,
+      isApControl: true,
+      isArControl: true,
+    },
+  });
+
+  return {
+    accessible: true as const,
+    count: accounts.length,
+    accounts: accounts.map((a) => ({
+      code: a.code,
+      name: a.name,
+      type: a.type,
+      ...(a.tracksCashflow ? { isCashOrBank: true } : {}),
+      // Akun kontrol hutang/piutang butuh data tagihan → ditolak jalur tulis MCP.
+      ...(a.isApControl || a.isArControl ? { usableInJournalDraft: false } : {}),
+    })),
+    note:
+      "Pakai `code` sebagai accountCode di create_journal_entry. Saldo normal: ASSET & EXPENSE " +
+      "bertambah di debit; LIABILITY, EQUITY & REVENUE bertambah di kredit. Akun dengan " +
+      "usableInJournalDraft=false (hutang/piutang usaha) hanya bisa diinput tim Finance di DCC.",
+  };
+}
+
+/* -------------------------------------------------------------------------- */
 /* Mutasi per transaksi                                                       */
 /* -------------------------------------------------------------------------- */
 

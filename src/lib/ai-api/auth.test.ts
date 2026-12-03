@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   canViewKol,
   isAiApiPathAllowed,
+  isFinanceWriteEnabled,
   resolveAiApiCredential,
   resolveAiApiRole,
 } from "./auth";
-import { guardAiApiRequest } from "./guard";
+import { guardAiApiRequest, guardAiApiWriteRequest } from "./guard";
 
 /**
  * Regression test H-09: role API AI tidak boleh default diam-diam ke "CEO"
@@ -17,6 +18,7 @@ const ENV_KEYS = [
   "AI_READ_API_ALLOW_ROLE_HEADER",
   "AI_READ_API_TOKEN",
   "AI_RESEARCH_API_TOKEN",
+  "AI_FINANCE_WRITE_TOKEN",
 ] as const;
 let saved: Record<string, string | undefined>;
 
@@ -125,6 +127,73 @@ describe("Research Team API credential", () => {
     );
     expect(denied.ok).toBe(false);
     if (!denied.ok) expect(denied.response.status).toBe(403);
+  });
+});
+
+/**
+ * Jalur TULIS finance harus fail-closed: mati tanpa token khusus, dan token
+ * baca/research tidak pernah bisa menulis.
+ */
+describe("Finance write token", () => {
+  const WRITE = "write-secret-0123456789abcdef";
+  const WRITE_URL = "http://localhost/api/ai/finance/journals";
+
+  function post(token?: string) {
+    return new Request(WRITE_URL, {
+      method: "POST",
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+  }
+
+  function status(token?: string): number | "ok" {
+    const guard = guardAiApiWriteRequest(post(token));
+    return guard.ok ? "ok" : guard.response.status;
+  }
+
+  it("503 bila AI_FINANCE_WRITE_TOKEN tidak diset — walau token baca valid", () => {
+    process.env.AI_READ_API_TOKEN = "read-secret";
+    process.env.AI_READ_API_ROLE = "ALL";
+    expect(isFinanceWriteEnabled()).toBe(false);
+    expect(status("read-secret")).toBe(503);
+  });
+
+  it("menerima hanya token tulis; token baca & research ditolak 401", () => {
+    process.env.AI_FINANCE_WRITE_TOKEN = WRITE;
+    process.env.AI_READ_API_TOKEN = "read-secret";
+    process.env.AI_RESEARCH_API_TOKEN = "research-secret";
+    process.env.AI_READ_API_ROLE = "ALL";
+
+    expect(status(WRITE)).toBe("ok");
+    expect(status("read-secret")).toBe(401);
+    expect(status("research-secret")).toBe(401);
+    expect(status(`${WRITE}x`)).toBe(401);
+    expect(status()).toBe(401);
+  });
+
+  it("token tulis tidak membuka jalur baca", () => {
+    process.env.AI_FINANCE_WRITE_TOKEN = WRITE;
+    process.env.AI_READ_API_TOKEN = "read-secret";
+    process.env.AI_READ_API_ROLE = "ALL";
+    expect(
+      resolveAiApiCredential(req({ authorization: `Bearer ${WRITE}` })),
+    ).toBeNull();
+  });
+
+  it("mati bila nilainya sama dengan token baca atau research", () => {
+    process.env.AI_FINANCE_WRITE_TOKEN = WRITE;
+    process.env.AI_READ_API_TOKEN = WRITE;
+    expect(isFinanceWriteEnabled()).toBe(false);
+    expect(status(WRITE)).toBe(503);
+
+    process.env.AI_READ_API_TOKEN = "read-secret";
+    process.env.AI_RESEARCH_API_TOKEN = WRITE;
+    expect(isFinanceWriteEnabled()).toBe(false);
+  });
+
+  it("mati bila token terlalu pendek", () => {
+    process.env.AI_FINANCE_WRITE_TOKEN = "pendek";
+    expect(isFinanceWriteEnabled()).toBe(false);
+    expect(status("pendek")).toBe(503);
   });
 });
 

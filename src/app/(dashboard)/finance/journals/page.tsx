@@ -62,6 +62,10 @@ function describe(e: Entry) {
   return e.memo?.trim() || e.reference?.trim() || "Tanpa keterangan";
 }
 
+function draftAuthor(e: Entry): string | null {
+  return e.createdBy?.name ?? e.createdBy?.email ?? null;
+}
+
 export default async function FinanceJournalsPage({
   searchParams,
 }: {
@@ -210,8 +214,17 @@ export default async function FinanceJournalsPage({
                     <span className="text-muted-foreground text-xs tabular-nums">
                       {shortDate.format(e.entryDate)}
                     </span>
-                    <span className="text-foreground truncate text-sm font-medium">
-                      {describe(e)}
+                    <span className="min-w-0">
+                      <span className="text-foreground block truncate text-sm font-medium">
+                        {describe(e)}
+                      </span>
+                      {/* Pembuat draf — penting sejak draf juga bisa datang
+                          dari Claude lewat MCP, bukan hanya dari tim. */}
+                      {draftAuthor(e) ? (
+                        <span className="text-muted-foreground block truncate text-xs">
+                          oleh {draftAuthor(e)}
+                        </span>
+                      ) : null}
                     </span>
                     <span className="text-muted-foreground hidden text-right text-xs tabular-nums sm:block">
                       {e._count.lines} baris
