@@ -396,8 +396,13 @@ AI_FINANCE_WRITE_TOKEN=<random, at least 24 chars, different from the read token
 
 # MCP service (full toolset)
 DCC_AI_FINANCE_WRITE_TOKEN=<same value as AI_FINANCE_WRITE_TOKEN>
-MCP_HTTP_AUTH_TOKEN=<required: write tools stay disabled on an unauthenticated MCP endpoint>
+# The MCP endpoint must also be protected, by either of:
+MCP_HTTP_AUTH_TOKEN=<bearer token>            # clients that can send headers
+MCP_HTTP_PATH=/<unguessable path, 24+ chars>  # claude.ai connectors (no static headers)
 ```
+
+Write tools stay disabled on an open endpoint (default `/mcp` path and no
+bearer), even when the write token is set.
 
 Guarantees enforced on the DCC side (`src/lib/ai-api/finance-journal-write.ts`):
 
