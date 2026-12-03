@@ -37,18 +37,19 @@ export interface PostedJournalInput {
   lines: PostedJournalLineInput[];
 }
 
-/** Validasi baris + buat entry POSTED. Mengembalikan id jurnal. */
-export async function createPostedEntryInTx(
-  tx: FinanceTx,
-  input: PostedJournalInput,
-): Promise<string> {
-  if (input.lines.length < 2) {
+/**
+ * Validasi double-entry + normalisasi baris ke bentuk siap simpan (IDR).
+ * Fungsi murni — dipakai jalur POSTED di bawah dan jalur draf dari API tulis
+ * (`src/lib/ai-api/finance-journal-write.ts`) supaya aturannya satu sumber.
+ */
+export function normalizeBalancedLines(lines: PostedJournalLineInput[]) {
+  if (lines.length < 2) {
     throw new Error("Minimal dua baris untuk double-entry.");
   }
 
   let debitSum = zeroDecimal();
   let creditSum = zeroDecimal();
-  const rows = input.lines.map((l) => {
+  const rows = lines.map((l) => {
     // Bulatkan ke 2 desimal SEBELUM validasi & penyimpanan — dulu validasi
     // menjumlah nilai mentah lalu Postgres membulatkan per-baris secara
     // independen, sehingga input >2dp bisa lolos seimbang tapi tersimpan
@@ -73,6 +74,16 @@ export async function createPostedEntryInTx(
   if (!debitSum.equals(creditSum)) {
     throw new Error("Jurnal tidak seimbang.");
   }
+
+  return { rows, total: debitSum };
+}
+
+/** Validasi baris + buat entry POSTED. Mengembalikan id jurnal. */
+export async function createPostedEntryInTx(
+  tx: FinanceTx,
+  input: PostedJournalInput,
+): Promise<string> {
+  const { rows } = normalizeBalancedLines(input.lines);
 
   const entryNumber = await nextJournalNumber(tx, input.entryDate);
   const created = await tx.financeJournalEntry.create({

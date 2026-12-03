@@ -302,6 +302,7 @@ Use `.env.example` as the source of truth for local setup. The most important gr
 | `AI_READ_API_ROLE` | Server-bound effective role for AI read API access (**required** — requests are rejected with 503 when unset/invalid; pick the least-privileged role the integration needs) |
 | `AI_READ_API_ALLOW_ROLE_HEADER` | Development-only override to honor `x-dcc-role`; keep disabled in production |
 | `AI_RESEARCH_API_TOKEN` | Separate token fixed to `MARKET_ANALYST` and `/api/ai/research/*`; use this for the Team Research MCP deployment |
+| `AI_FINANCE_WRITE_TOKEN` | Optional. Enables the finance journal **draft** write routes for MCP; unset = disabled (503). Must be ≥ 24 chars and differ from the read tokens |
 | `MCP_PORT` / `MCP_SERVER_URL` | Optional MCP server host/port |
 | `MCP_CLIENT_ID` / `MCP_CLIENT_SECRET` | Optional MCP client auth values |
 
@@ -355,7 +356,7 @@ npx prisma validate
 
 ## 🔌 MCP Server
 
-DCC ships with a separate MCP package in `mcp-server/` named **`dcc-odysseus-mcp`**. It acts as a **read-only bridge** from external agents to selected DCC AI/read endpoints, rather than a second full application backend.
+DCC ships with a separate MCP package in `mcp-server/` named **`dcc-odysseus-mcp`**. It acts as a **read-only bridge** from external agents to selected DCC AI/read endpoints, rather than a second full application backend. The single exception is the opt-in finance journal draft tools described below.
 
 Basic MCP package commands:
 
@@ -382,6 +383,39 @@ The `research` profile registers only the tools from
 `register-research-tools.ts`. Its upstream token is also denied with `403` for
 every AI API path outside `/api/ai/research/*`, so knowing the token cannot be
 used to query tasks, finance, users, rooms, documents, or other DCC endpoints.
+
+### Finance journal drafts (the only write path)
+
+Every MCP tool is read-only except two opt-in finance tools on the `full`
+toolset: `create_journal_entry` and `delete_journal_draft`. They are off by
+default and appear only when all of these hold:
+
+```env
+# DCC app
+AI_FINANCE_WRITE_TOKEN=<random, at least 24 chars, different from the read tokens>
+
+# MCP service (full toolset)
+DCC_AI_FINANCE_WRITE_TOKEN=<same value as AI_FINANCE_WRITE_TOKEN>
+MCP_HTTP_AUTH_TOKEN=<required: write tools stay disabled on an unauthenticated MCP endpoint>
+```
+
+Guarantees enforced on the DCC side (`src/lib/ai-api/finance-journal-write.ts`):
+
+- Journals are always created as `DRAFT`, owned by the service account
+  "Claude (MCP)". Drafts are excluded from every report; posting and reversing
+  stay in the app and still require a `FINANCE` user.
+- `reference` is an idempotency key (`FinanceJournalEntry.externalRef`, unique):
+  resending the same reference returns the existing journal instead of
+  creating a second one.
+- Unbalanced entries, unknown or inactive account codes, AP/AR control
+  accounts, and dates in a locked period are rejected.
+- Only drafts created through this path can be deleted through it. Journals
+  created by people, and posted journals, are never deletable from MCP.
+- The read tokens (`AI_READ_API_TOKEN`, `AI_RESEARCH_API_TOKEN`) are never
+  accepted on the write routes.
+
+The MCP has no per-user identity, so anyone who can use the connector can
+create drafts. Use `list_finance_accounts` to look up account codes.
 
 ---
 

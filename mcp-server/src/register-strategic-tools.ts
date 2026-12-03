@@ -142,6 +142,13 @@ export function registerStrategicTools(server: McpServer, deps: Deps) {
   );
 
   server.tool(
+    "list_finance_accounts",
+    "Bagan akun (chart of accounts) DCC yang aktif: kode, nama, tipe (ASSET/LIABILITY/EQUITY/REVENUE/EXPENSE), penanda akun kas/bank, dan penanda akun yang tidak bisa dipakai di draf jurnal. Panggil ini sebelum create_journal_entry untuk memilih accountCode yang benar — jangan menebak kode akun.",
+    {},
+    async () => asText(await dccFetch("/api/ai/finance/accounts")),
+  );
+
+  server.tool(
     "list_finance_transactions",
     "Rincian mutasi finance PER TRANSAKSI (baris jurnal), uang masuk maupun keluar — tool utama untuk rekonsiliasi mutasi m-banking/rekening koran dengan catatan DCC. Tiap baris: tanggal, nomor jurnal, akun, arah (in/out), nominal, memo, referensi, akun lawan, pihak/vendor, penanda transfer antar rekening dan jurnal pembalik. Juga mengembalikan total masuk/keluar serta saldo awal & akhir periode. Hasil dipaginasi: bila pagination.hasMore true, panggil lagi dengan offset = pagination.nextOffset sampai habis sebelum menyimpulkan.",
     {

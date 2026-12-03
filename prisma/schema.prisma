@@ -2424,6 +2424,14 @@ model FinanceJournalEntry {
   reversesEntryId String?               @unique
   reversesEntry   FinanceJournalEntry?  @relation("FinanceJournalReversal", fields: [reversesEntryId], references: [id], onDelete: SetNull)
   reversedBy      FinanceJournalEntry[] @relation("FinanceJournalReversal")
+  /**
+   * Kunci idempotensi untuk jurnal yang dibuat lewat API tulis (MCP): salinan
+   * `reference` saat dibuat. Terpisah dari `reference` karena kolom itu bebas
+   * diedit Finance dan dipakai modul lain tanpa jaminan unik (REV-…, REQ-…).
+   * `@unique` = penahan DB terhadap input dobel saat permintaan dikirim ulang.
+   * Null untuk semua jurnal yang dibuat dari aplikasi.
+   */
+  externalRef     String?               @unique
   lines           FinanceJournalLine[]
   apPayments      FinanceApPayment[]
   arPayments      FinanceArPayment[]

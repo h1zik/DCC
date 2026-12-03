@@ -97,6 +97,7 @@ export default async function FinanceJournalDetailPage({
 
   const isPosted = entry.status === "POSTED";
   const poster = entry.postedBy?.name ?? entry.postedBy?.email ?? null;
+  const creator = entry.createdBy?.name ?? entry.createdBy?.email ?? null;
   const postedAtLabel = entry.postedAt
     ? new Intl.DateTimeFormat("id-ID", {
         day: "numeric",
@@ -133,7 +134,9 @@ export default async function FinanceJournalDetailPage({
         ) : (
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <span className="size-2 rounded-full bg-amber-500" aria-hidden />
-            Draf. Isi baris sampai debit dan kredit seimbang, lalu posting.
+            {entry.externalRef
+              ? `Draf dibuat oleh ${creator ?? "Claude (MCP)"}. Periksa akun dan nominalnya, lalu posting.`
+              : `Draf${creator ? ` oleh ${creator}` : ""}. Isi baris sampai debit dan kredit seimbang, lalu posting.`}
           </span>
         )
       }
