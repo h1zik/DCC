@@ -32,6 +32,8 @@ export async function syncScheduleReminders(): Promise<void> {
     },
     include: {
       participants: {
+        // Peserta yang akunnya dinonaktifkan tidak dikirimi pengingat.
+        where: { user: { deactivatedAt: null } },
         select: {
           userId: true,
           user: { select: { name: true, whatsappPhone: true } },

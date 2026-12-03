@@ -417,6 +417,22 @@ model User {
   taskDefaultWorkspaceView           TaskWorkspaceView              @default(KANBAN)
   passwordHash                       String
   /**
+   * Akun dinonaktifkan admin (karyawan keluar). Non-null = login ditolak dan
+   * SEMUA sesi yang sudah beredar ditolak di request berikutnya (dicek di
+   * callback `jwt`, lihat `src/lib/user-access-state.ts`). Data tetap utuh.
+   */
+  deactivatedAt                      DateTime?
+  /**
+   * Id admin yang menonaktifkan — jejak saja, sengaja tanpa relasi FK.
+   */
+  deactivatedById                    String?
+  /**
+   * Versi sesi. Disalin ke JWT saat login dan dicocokkan tiap request;
+   * menaikkannya mencabut semua JWT lama (dipakai saat menonaktifkan akun
+   * dan saat admin mereset kata sandi).
+   */
+  sessionVersion                     Int                            @default(0)
+  /**
    * Tier permission sistem (CEO/Administrator/Finance/Logistik/...) — tetap menjadi
    * sumber kebenaran untuk middleware, sidebar, dan akses modul. Custom role
    * (label peran) disimpan terpisah di `customRoleId` dan hanya untuk display.

@@ -18,6 +18,7 @@ import {
 } from "@/lib/routes";
 import { isBrandManager, isMarketAnalyst, isStudioOrProjectManager } from "@/lib/roles";
 import { isMarketAnalystAppRoute } from "@/lib/routes";
+import { ACCOUNT_DEACTIVATED_CODE } from "@/lib/auth-error-codes";
 import { ArrowRight, Eye, EyeOff, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -61,7 +62,11 @@ export function LoginForm({ branding }: { branding: LoginBranding }) {
     });
     setLoading(false);
     if (res?.error) {
-      setError("Invalid email or password.");
+      setError(
+        res.code === ACCOUNT_DEACTIVATED_CODE
+          ? "This account has been deactivated. Contact your administrator."
+          : "Invalid email or password.",
+      );
       return;
     }
     const s = await getSession();

@@ -87,6 +87,8 @@ export async function listDirectChatEligibleUsers(excludeUserId: string) {
   const users = await prisma.user.findMany({
     where: {
       id: { not: excludeUserId },
+      // Akun nonaktif tidak bisa diajak memulai percakapan baru.
+      deactivatedAt: null,
       role: {
         in: [
           UserRole.CEO,

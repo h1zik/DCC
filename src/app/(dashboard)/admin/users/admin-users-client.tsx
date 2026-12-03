@@ -8,7 +8,9 @@ import { useRouter } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import { toast } from "sonner";
 import {
+  deactivateUserByCeo,
   deleteUserByCeo,
+  reactivateUserByCeo,
   resetUserPasswordByCeo,
   updateUserDetailsByCeo,
 } from "@/actions/users";
@@ -19,6 +21,7 @@ import { tierTone } from "@/lib/role-tier-tone";
 import { hub } from "@/components/brand-hub/brand-hub-primitives";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +47,8 @@ import {
   Plus,
   Search,
   Trash2,
+  UserCheck,
+  UserX,
   Users,
   X,
 } from "lucide-react";
@@ -63,6 +68,10 @@ export type UserAdminRow = {
   role: UserRole;
   employmentType: EmploymentType;
   createdAt: Date;
+  /** Terisi = akun dinonaktifkan (tidak bisa login, semua sesi ditolak). */
+  deactivatedAt: Date | null;
+  /** Jumlah link publik dokumen/folder buatan akun ini — ikut mati saat nonaktif. */
+  publicLinkCount: number;
   customRoleId: string | null;
   customRole: { id: string; name: string; isProtected: boolean } | null;
   /**
@@ -95,6 +104,14 @@ export type CustomRoleOption = {
 
 function personLabel(u: { name: string | null; email: string }): string {
   return u.name?.trim() || u.email;
+}
+
+function deactivatedLabel(at: Date): string {
+  return `Dinonaktifkan ${new Date(at).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })}`;
 }
 
 function initialsOf(label: string): string {
@@ -235,6 +252,12 @@ export function AdminUsersClient({
   const [draftPassword, setDraftPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [deletePendingId, setDeletePendingId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "inactive"
+  >("all");
+  /** Akun yang sedang dikonfirmasi untuk dinonaktifkan / diaktifkan kembali. */
+  const [statusTarget, setStatusTarget] = useState<UserAdminRow | null>(null);
+  const [statusPending, setStatusPending] = useState(false);
   const [labAccessTarget, setLabAccessTarget] =
     useState<UserLabAccessTarget | null>(null);
 
@@ -270,13 +293,15 @@ export function AdminUsersClient({
       if (employmentFilter !== "all" && u.employmentType !== employmentFilter) {
         return false;
       }
+      if (statusFilter === "active" && u.deactivatedAt) return false;
+      if (statusFilter === "inactive" && !u.deactivatedAt) return false;
       if (!q) return true;
       return (
         u.email.toLowerCase().includes(q) ||
         (u.name ?? "").toLowerCase().includes(q)
       );
     });
-  }, [users, query, roleFilter, employmentFilter]);
+  }, [users, query, roleFilter, employmentFilter, statusFilter]);
 
   function openEdit(row: UserAdminRow) {
     setEditing(row);
@@ -389,6 +414,27 @@ export function AdminUsersClient({
     }
   }
 
+  async function onConfirmStatusChange() {
+    const row = statusTarget;
+    if (!row) return;
+    setStatusPending(true);
+    try {
+      if (row.deactivatedAt) {
+        await reactivateUserByCeo({ userId: row.id });
+        toast.success("Akun diaktifkan kembali.");
+      } else {
+        await deactivateUserByCeo({ userId: row.id });
+        toast.success("Akun dinonaktifkan. Semua sesinya sudah diputus.");
+      }
+      setStatusTarget(null);
+      router.refresh();
+    } catch (err) {
+      toast.error(actionErrorMessage(err, "Gagal mengubah status akun."));
+    } finally {
+      setStatusPending(false);
+    }
+  }
+
   function openLabAccess(u: UserAdminRow) {
     setLabAccessTarget({
       id: u.id,
@@ -442,6 +488,40 @@ export function AdminUsersClient({
           type="button"
           variant="ghost"
           size="icon-sm"
+          className={cn(
+            "size-8",
+            u.deactivatedAt
+              ? "text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+              : "text-amber-700 hover:bg-amber-500/10 dark:text-amber-300",
+            "disabled:text-muted-foreground disabled:hover:bg-transparent",
+          )}
+          disabled={selfOrCeo}
+          aria-label={
+            u.deactivatedAt
+              ? `Aktifkan kembali ${u.email}`
+              : `Nonaktifkan ${u.email}`
+          }
+          title={
+            u.id === currentUserId
+              ? "Tidak bisa menonaktifkan akun sendiri"
+              : u.role === UserRole.CEO
+                ? "Akun CEO tidak dapat dinonaktifkan"
+                : u.deactivatedAt
+                  ? "Aktifkan kembali akun"
+                  : "Nonaktifkan akun"
+          }
+          onClick={() => setStatusTarget(u)}
+        >
+          {u.deactivatedAt ? (
+            <UserCheck className="size-3.5" />
+          ) : (
+            <UserX className="size-3.5" />
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
           className="text-destructive hover:bg-destructive/10 size-8 disabled:text-muted-foreground disabled:hover:bg-transparent"
           disabled={
             u.id === currentUserId ||
@@ -466,7 +546,12 @@ export function AdminUsersClient({
 
   function identityCell(u: UserAdminRow) {
     return (
-      <div className="flex min-w-0 items-center gap-3">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-3",
+          u.deactivatedAt && "opacity-60",
+        )}
+      >
         <UserAvatar user={u} />
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
@@ -484,6 +569,11 @@ export function AdminUsersClient({
             {u.employmentType === "FREELANCE" ? (
               <span className="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300">
                 Freelance
+              </span>
+            ) : null}
+            {u.deactivatedAt ? (
+              <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">
+                Nonaktif
               </span>
             ) : null}
           </div>
@@ -588,6 +678,39 @@ export function AdminUsersClient({
               </button>
             );
           })}
+          <span
+            className="bg-border mx-1 hidden h-4 w-px self-center sm:block"
+            aria-hidden
+          />
+          {(
+            [
+              ["active", "Aktif"],
+              ["inactive", "Nonaktif"],
+            ] as const
+          ).map(([value, label]) => {
+            const count = users.filter((u) =>
+              value === "inactive" ? !!u.deactivatedAt : !u.deactivatedAt,
+            ).length;
+            return (
+              <button
+                key={value}
+                type="button"
+                onClick={() =>
+                  setStatusFilter((prev) => (prev === value ? "all" : value))
+                }
+                aria-pressed={statusFilter === value}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                  statusFilter === value
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {label}
+                <span className="tabular-nums opacity-70">{count}</span>
+              </button>
+            );
+          })}
         </div>
         <p className="text-muted-foreground text-xs">
           Untuk membuat peran baru, buka{" "}
@@ -626,6 +749,7 @@ export function AdminUsersClient({
                 setQuery("");
                 setRoleFilter("all");
                 setEmploymentFilter("all");
+                setStatusFilter("all");
               }}
             >
               <X className="size-4" />
@@ -649,7 +773,9 @@ export function AdminUsersClient({
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border/50 pt-2.5">
                   <RoleCell user={u} />
                   <span className="text-muted-foreground text-xs">
-                    {u.online ? (
+                    {u.deactivatedAt ? (
+                      deactivatedLabel(u.deactivatedAt)
+                    ) : u.online ? (
                       <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
                         <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
                         Online
@@ -685,7 +811,7 @@ export function AdminUsersClient({
                   <th className="px-4 py-3">Peran</th>
                   <th className="px-4 py-3">Aktivitas</th>
                   <th className="px-4 py-3">Terdaftar</th>
-                  <th className="w-[110px] px-4 py-3 text-right">Aksi</th>
+                  <th className="w-[176px] px-4 py-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -699,7 +825,11 @@ export function AdminUsersClient({
                       <RoleCell user={u} />
                     </td>
                     <td className="px-4 py-3">
-                      {u.online ? (
+                      {u.deactivatedAt ? (
+                        <span className="text-muted-foreground text-xs">
+                          {deactivatedLabel(u.deactivatedAt)}
+                        </span>
+                      ) : u.online ? (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                           <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
                           Online sekarang
@@ -724,7 +854,10 @@ export function AdminUsersClient({
             </table>
           </div>
 
-          {query.trim() || roleFilter !== "all" ? (
+          {query.trim() ||
+          roleFilter !== "all" ||
+          employmentFilter !== "all" ||
+          statusFilter !== "all" ? (
             <p className="text-muted-foreground -mt-1 text-xs">
               Menampilkan{" "}
               <span className="text-foreground font-medium tabular-nums">
@@ -902,6 +1035,53 @@ export function AdminUsersClient({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={statusTarget !== null}
+        onOpenChange={(o) => {
+          if (!o && !statusPending) setStatusTarget(null);
+        }}
+        title={
+          statusTarget?.deactivatedAt
+            ? "Aktifkan kembali akun ini?"
+            : "Nonaktifkan akun ini?"
+        }
+        description={
+          statusTarget ? (
+            statusTarget.deactivatedAt ? (
+              <>
+                <span className="text-foreground font-medium">
+                  {personLabel(statusTarget)}
+                </span>{" "}
+                bisa login lagi dengan kata sandinya yang sekarang. Sesi lama
+                tetap tidak berlaku — ia harus login ulang. Kalau akun ini akan
+                dipakai orang lain, setel kata sandi baru lebih dulu.
+                {statusTarget.publicLinkCount > 0
+                  ? ` ${statusTarget.publicLinkCount} link publik dokumen buatannya akan hidup kembali.`
+                  : ""}
+              </>
+            ) : (
+              <>
+                <span className="text-foreground font-medium">
+                  {personLabel(statusTarget)}
+                </span>{" "}
+                langsung dikeluarkan dari semua perangkat dan tidak bisa login
+                lagi. Tugas, komentar, chat, dan datanya tetap utuh, dan akun
+                bisa diaktifkan kembali kapan saja.
+                {statusTarget.publicLinkCount > 0
+                  ? ` ${statusTarget.publicLinkCount} link publik dokumen buatannya ikut tidak bisa dibuka selama akun nonaktif.`
+                  : ""}
+              </>
+            )
+          ) : undefined
+        }
+        confirmLabel={
+          statusTarget?.deactivatedAt ? "Aktifkan kembali" : "Nonaktifkan"
+        }
+        destructive={!statusTarget?.deactivatedAt}
+        pending={statusPending}
+        onConfirm={() => void onConfirmStatusChange()}
+      />
 
       <UserLabAccessDialog
         target={labAccessTarget}

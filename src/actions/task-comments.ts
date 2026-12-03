@@ -31,6 +31,8 @@ export async function addTaskComment(taskId: string, body: string) {
       title: true,
       project: { include: { brand: true, room: { select: { name: true } } } },
       assignees: {
+        // PIC yang akunnya dinonaktifkan tidak dikabari.
+        where: { user: { deactivatedAt: null } },
         select: {
           userId: true,
           user: { select: { id: true, name: true, whatsappPhone: true } },

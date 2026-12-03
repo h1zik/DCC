@@ -37,6 +37,21 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-12-03-nonaktifkan-akun",
+    date: "2026-12-03",
+    title: "Admin kini bisa menonaktifkan akun karyawan yang sudah keluar",
+    category: "new",
+    description:
+      "Di halaman Pengguna, CEO dan Administrator bisa menonaktifkan akun tanpa menghapusnya. Akun yang dinonaktifkan langsung dikeluarkan dari semua perangkat dan tidak bisa login lagi, sementara tugas, komentar, chat, dan datanya tetap utuh.",
+    highlights: [
+      "Tombol Nonaktifkan dan Aktifkan kembali di tiap baris pengguna, lengkap dengan filter Aktif / Nonaktif",
+      "Berlaku seketika: sesi yang sedang terbuka ikut diputus, tidak menunggu sampai kedaluwarsa",
+      "Link publik dokumen yang dibuat akun itu tidak bisa dibuka selama akunnya nonaktif",
+      "Akun nonaktif tidak lagi menerima notifikasi dan tidak muncul saat memilih anggota room, peserta jadwal, atau penerima pesan baru",
+      "Mereset kata sandi pengguna dari halaman ini kini juga memutus sesi lamanya",
+    ],
+  },
+  {
     id: "2026-12-02-carousel-slide-video",
     date: "2026-12-02",
     title: "Carousel di Content Plan kini bisa berisi slide video",

@@ -61,6 +61,8 @@ export async function syncTaskDailyDigest(): Promise<void> {
     include: {
       project: { include: { brand: true, room: { select: { name: true } } } },
       assignees: {
+        // PIC yang akunnya dinonaktifkan tidak dikirimi digest.
+        where: { user: { deactivatedAt: null } },
         include: { user: { select: { id: true, name: true, whatsappPhone: true } } },
       },
     },

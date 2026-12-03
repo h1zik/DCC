@@ -8,7 +8,10 @@ import { prisma } from "@/lib/prisma";
 
 /** User yang memegang `lab.kol.approve` (efektif, termasuk override per-user). */
 export async function listKolApproverIds(): Promise<string[]> {
-  const users = await prisma.user.findMany({ select: { id: true } });
+  const users = await prisma.user.findMany({
+    where: { deactivatedAt: null },
+    select: { id: true },
+  });
   const caps = await getCapabilitiesForUsers(users.map((u) => u.id));
   return [...caps.entries()]
     .filter(([, set]) => toLabAccess(set).shell && set.has(KOL_APPROVE_CAPABILITY))

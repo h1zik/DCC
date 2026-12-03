@@ -83,7 +83,7 @@ export function describeStockMovement(m: {
 export async function notifyFinanceStockMovement(message: string): Promise<void> {
   try {
     const users = await prisma.user.findMany({
-      where: { role: UserRole.FINANCE },
+      where: { role: UserRole.FINANCE, deactivatedAt: null },
       select: { id: true },
     });
     await Promise.all(

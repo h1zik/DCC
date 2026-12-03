@@ -91,7 +91,8 @@ async function notifyMentionedUsersViaWhatsApp(params: {
   if (tokens.length === 0) return;
 
   const members = await prisma.roomMember.findMany({
-    where: { roomId: params.roomId },
+    // Mention ke akun nonaktif tidak diteruskan ke WhatsApp-nya.
+    where: { roomId: params.roomId, user: { deactivatedAt: null } },
     select: {
       user: {
         select: { id: true, name: true, email: true, whatsappPhone: true },

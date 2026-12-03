@@ -22,6 +22,8 @@ declare module "next-auth" {
     bio?: string | null;
     image?: string | null;
     customRoleName?: string | null;
+    /** Versi sesi akun saat login — lihat `src/lib/user-access-state.ts`. */
+    sessionVersion?: number;
   }
 }
 
@@ -32,5 +34,6 @@ declare module "next-auth/jwt" {
     employmentType?: EmploymentType;
     bio?: string | null;
     customRoleName?: string | null;
+    sessionVersion?: number;
   }
 }
