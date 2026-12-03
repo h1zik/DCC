@@ -35,7 +35,9 @@
 
  *        DCC_AI_FINANCE_WRITE_TOKEN=<sama dengan AI_FINANCE_WRITE_TOKEN di Railway>
 
- *        #   hanya berlaku di toolset full DAN bila MCP_HTTP_AUTH_TOKEN diset
+ *        #   hanya berlaku di toolset full DAN bila endpoint terlindungi:
+
+ *        #   MCP_HTTP_AUTH_TOKEN diset, atau MCP_HTTP_PATH rahasia (>= 24 karakter)
 
  *   3. Jalankan: npm start (server listen di http://<host>:<port><path>)
 
@@ -91,12 +93,29 @@ async function dccFetch(path) {
     }
     return body;
 }
+/** Panjang minimum path rahasia (tanpa "/" di depan) agar dianggap pengaman. */
+const SECRET_PATH_MIN_LENGTH = 24;
+/**
+ * Endpoint MCP ini terlindungi bila salah satu terpenuhi:
+ *  - `MCP_HTTP_AUTH_TOKEN` diset (klien wajib kirim bearer); atau
+ *  - `MCP_HTTP_PATH` berupa path rahasia: bukan default `/mcp` dan cukup
+ *    panjang untuk tidak bisa ditebak. Inilah pengaman connector claude.ai,
+ *    yang tidak bisa mengirim header bearer statis.
+ */
+function isEndpointProtected() {
+    if ((process.env.MCP_HTTP_AUTH_TOKEN ?? "").trim())
+        return true;
+    const path = (process.env.MCP_HTTP_PATH ?? "").trim();
+    return (path !== "/mcp" &&
+        path.replace(/^\/+/, "").length >= SECRET_PATH_MIN_LENGTH);
+}
 /**
  * Tool tulis jurnal hanya aktif bila KEDUANYA terpenuhi:
  *  - `DCC_AI_FINANCE_WRITE_TOKEN` diset (token tulis terpisah dari token baca);
- *  - endpoint MCP ini dilindungi `MCP_HTTP_AUTH_TOKEN`.
- * Syarat kedua menutup celah fail-open: tanpa bearer, siapa pun yang tahu URL
- * MCP bisa memanggil tool — bisa diterima untuk baca, tidak untuk tulis.
+ *  - endpoint MCP ini terlindungi (lihat `isEndpointProtected`).
+ * Syarat kedua menutup celah fail-open: di endpoint terbuka (path default,
+ * tanpa bearer) siapa pun yang tahu domainnya bisa memanggil tool — bisa
+ * diterima untuk baca, tidak untuk tulis.
  */
 function financeWriteStatus() {
     if (MCP_TOOLSET !== "full") {
@@ -105,10 +124,11 @@ function financeWriteStatus() {
     if (!DCC_AI_FINANCE_WRITE_TOKEN) {
         return { enabled: false, reason: "DCC_AI_FINANCE_WRITE_TOKEN belum diset" };
     }
-    if (!(process.env.MCP_HTTP_AUTH_TOKEN ?? "").trim()) {
+    if (!isEndpointProtected()) {
         return {
             enabled: false,
-            reason: "DCC_AI_FINANCE_WRITE_TOKEN diset tetapi MCP_HTTP_AUTH_TOKEN kosong — tool tulis DIMATIKAN",
+            reason: "DCC_AI_FINANCE_WRITE_TOKEN diset tetapi endpoint MCP tidak terlindungi " +
+                `(set MCP_HTTP_AUTH_TOKEN, atau MCP_HTTP_PATH rahasia minimal ${SECRET_PATH_MIN_LENGTH} karakter) — tool tulis DIMATIKAN`,
         };
     }
     return { enabled: true, reason: "aktif" };

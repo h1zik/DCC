@@ -3,7 +3,8 @@ import { z } from "zod";
  * Satu-satunya tool TULIS di MCP DCC: draf jurnal finance.
  *
  * Hanya didaftarkan bila `DCC_AI_FINANCE_WRITE_TOKEN` diset dan endpoint MCP
- * dilindungi `MCP_HTTP_AUTH_TOKEN` (lihat `index.ts`). Tidak ada tool posting
+ * terlindungi — bearer `MCP_HTTP_AUTH_TOKEN` atau `MCP_HTTP_PATH` rahasia
+ * (lihat `financeWriteStatus` di `index.ts`). Tidak ada tool posting
  * maupun pembalik: jurnal dari sini selalu DRAFT dan baru masuk laporan
  * setelah diperiksa & diposting tim Finance di aplikasi DCC.
  */
